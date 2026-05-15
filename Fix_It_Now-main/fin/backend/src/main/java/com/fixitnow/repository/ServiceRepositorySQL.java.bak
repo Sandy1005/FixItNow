@@ -1,0 +1,140 @@
+package com.fixitnow.repository;
+
+import com.fixitnow.model.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Repository;
+
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class ServiceRepositorySQL {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private final RowMapper<Service> serviceRowMapper = (rs, rowNum) -> {
+        Service service = new Service();
+        service.setId(rs.getLong("id"));
+        service.setProviderId(rs.getLong("provider_id"));
+        service.setServiceName(rs.getString("service_name"));
+        service.setDescription(rs.getString("description"));
+        service.setCategory(rs.getString("category"));
+        service.setPrice(rs.getBigDecimal("price"));
+        service.setLocation(rs.getString("location"));
+        service.setAvailability(rs.getString("availability"));
+        service.setImageUrl(rs.getString("image_url"));
+        service.setIsActive(rs.getBoolean("is_active"));
+        service.setIsDeleted(rs.getBoolean("is_deleted"));
+        service.setCreatedAt(rs.getTimestamp("created_at") != null ? 
+            rs.getTimestamp("created_at").toLocalDateTime() : null);
+        service.setUpdatedAt(rs.getTimestamp("updated_at") != null ? 
+            rs.getTimestamp("updated_at").toLocalDateTime() : null);
+        return service;
+    };
+
+    public Optional<Service> findById(Long id) {
+        String sql = "SELECT * FROM services WHERE id = ? AND is_deleted = false";
+        try {
+            Service service = jdbcTemplate.queryForObject(sql, serviceRowMapper, id);
+            return Optional.of(service);
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    public List<Service> findByProviderId(Long providerId) {
+        String sql = "SELECT * FROM services WHERE provider_id = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, serviceRowMapper, providerId);
+    }
+
+    public List<Service> findByCategory(String category) {
+        String sql = "SELECT * FROM services WHERE category = ? AND is_active = true AND is_deleted = false";
+        return jdbcTemplate.query(sql, serviceRowMapper, category);
+    }
+
+    public List<Service> findByLocation(String location) {
+        String sql = "SELECT * FROM services WHERE location LIKE ? AND is_active = true AND is_deleted = false";
+        return jdbcTemplate.query(sql, serviceRowMapper, "%" + location + "%");
+    }
+
+    public List<Service> findByCategoryAndLocation(String category, String location) {
+        String sql = "SELECT * FROM services WHERE category = ? AND location LIKE ? AND is_active = true AND is_deleted = false";
+        return jdbcTemplate.query(sql, serviceRowMapper, category, "%" + location + "%");
+    }
+
+    public List<Service> findAll() {
+        String sql = "SELECT * FROM services WHERE is_active = true AND is_deleted = false";
+        return jdbcTemplate.query(sql, serviceRowMapper);
+    }
+
+    public Service save(Service service) {
+        if (service.getId() == null) {
+            return insert(service);
+        } else {
+            return update(service);
+        }
+    }
+
+    private Service insert(Service service) {
+        String sql = "INSERT INTO services (provider_id, service_name, description, category, price, location, " +
+                     "availability, image_url, is_active, is_deleted, created_at, updated_at) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
+            ps.setLong(1, service.getProviderId());
+            ps.setString(2, service.getServiceName());
+            ps.setString(3, service.getDescription());
+            ps.setString(4, service.getCategory());
+            ps.setBigDecimal(5, service.getPrice());
+            ps.setString(6, service.getLocation());
+            ps.setString(7, service.getAvailability());
+            ps.setString(8, service.getImageUrl());
+            ps.setBoolean(9, service.getIsActive() != null ? service.getIsActive() : true);
+            ps.setBoolean(10, service.getIsDeleted() != null ? service.getIsDeleted() : false);
+            ps.setTimestamp(11, service.getCreatedAt() != null ? Timestamp.valueOf(service.getCreatedAt()) : Timestamp.valueOf(LocalDateTime.now()));
+            ps.setTimestamp(12, service.getUpdatedAt() != null ? Timestamp.valueOf(service.getUpdatedAt()) : Timestamp.valueOf(LocalDateTime.now()));
+            return ps;
+        }, keyHolder);
+        
+        service.setId(keyHolder.getKey().longValue());
+        return service;
+    }
+
+    private Service update(Service service) {
+        String sql = "UPDATE services SET provider_id = ?, service_name = ?, description = ?, category = ?, " +
+                     "price = ?, location = ?, availability = ?, image_url = ?, is_active = ?, is_deleted = ?, updated_at = ? " +
+                     "WHERE id = ?";
+        
+        jdbcTemplate.update(sql,
+            service.getProviderId(),
+            service.getServiceName(),
+            service.getDescription(),
+            service.getCategory(),
+            service.getPrice(),
+            service.getLocation(),
+            service.getAvailability(),
+            service.getImageUrl(),
+            service.getIsActive() != null ? service.getIsActive() : true,
+            service.getIsDeleted() != null ? service.getIsDeleted() : false,
+            Timestamp.valueOf(LocalDateTime.now()),
+            service.getId()
+        );
+        
+        return service;
+    }
+
+    public void deleteById(Long id) {
+        String sql = "UPDATE services SET is_deleted = true WHERE id = ?";
+        jdbcTemplate.update(sql, id);
+    }
+}

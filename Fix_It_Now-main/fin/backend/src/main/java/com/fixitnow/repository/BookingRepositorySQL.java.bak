@@ -1,0 +1,144 @@
+package com.fixitnow.repository;
+
+import com.fixitnow.model.Booking;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Repository;
+
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class BookingRepositorySQL {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private final RowMapper<Booking> bookingRowMapper = (rs, rowNum) -> {
+        Booking booking = new Booking();
+        booking.setId(rs.getLong("id"));
+        booking.setServiceId(rs.getLong("service_id"));
+        booking.setCustomerId(rs.getLong("customer_id"));
+        booking.setProviderId(rs.getLong("provider_id"));
+        booking.setBookingDate(rs.getTimestamp("booking_date") != null ? 
+            rs.getTimestamp("booking_date").toLocalDateTime() : null);
+        booking.setServiceDate(rs.getTimestamp("service_date") != null ? 
+            rs.getTimestamp("service_date").toLocalDateTime() : null);
+        booking.setStatus(rs.getString("status"));
+        booking.setTotalPrice(rs.getBigDecimal("total_price"));
+        booking.setNotes(rs.getString("notes"));
+        booking.setIsDeleted(rs.getBoolean("is_deleted"));
+        booking.setCreatedAt(rs.getTimestamp("created_at") != null ? 
+            rs.getTimestamp("created_at").toLocalDateTime() : null);
+        booking.setUpdatedAt(rs.getTimestamp("updated_at") != null ? 
+            rs.getTimestamp("updated_at").toLocalDateTime() : null);
+        return booking;
+    };
+
+    public Optional<Booking> findById(Long id) {
+        String sql = "SELECT * FROM bookings WHERE id = ? AND is_deleted = false";
+        try {
+            Booking booking = jdbcTemplate.queryForObject(sql, bookingRowMapper, id);
+            return Optional.of(booking);
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    public List<Booking> findByCustomerId(Long customerId) {
+        String sql = "SELECT * FROM bookings WHERE customer_id = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper, customerId);
+    }
+
+    public List<Booking> findByProviderId(Long providerId) {
+        String sql = "SELECT * FROM bookings WHERE provider_id = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper, providerId);
+    }
+
+    public List<Booking> findByStatus(String status) {
+        String sql = "SELECT * FROM bookings WHERE status = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper, status);
+    }
+
+    public List<Booking> findByCustomerIdAndStatus(Long customerId, String status) {
+        String sql = "SELECT * FROM bookings WHERE customer_id = ? AND status = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper, customerId, status);
+    }
+
+    public List<Booking> findByProviderIdAndStatus(Long providerId, String status) {
+        String sql = "SELECT * FROM bookings WHERE provider_id = ? AND status = ? AND is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper, providerId, status);
+    }
+
+    public List<Booking> findAll() {
+        String sql = "SELECT * FROM bookings WHERE is_deleted = false";
+        return jdbcTemplate.query(sql, bookingRowMapper);
+    }
+
+    public Booking save(Booking booking) {
+        if (booking.getId() == null) {
+            return insert(booking);
+        } else {
+            return update(booking);
+        }
+    }
+
+    private Booking insert(Booking booking) {
+        String sql = "INSERT INTO bookings (service_id, customer_id, provider_id, booking_date, service_date, " +
+                     "status, total_price, notes, is_deleted, created_at, updated_at) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(sql, new String[]{"id"});
+            ps.setLong(1, booking.getServiceId());
+            ps.setLong(2, booking.getCustomerId());
+            ps.setLong(3, booking.getProviderId());
+            ps.setTimestamp(4, booking.getBookingDate() != null ? Timestamp.valueOf(booking.getBookingDate()) : Timestamp.valueOf(LocalDateTime.now()));
+            ps.setTimestamp(5, booking.getServiceDate() != null ? Timestamp.valueOf(booking.getServiceDate()) : null);
+            ps.setString(6, booking.getStatus());
+            ps.setBigDecimal(7, booking.getTotalPrice());
+            ps.setString(8, booking.getNotes());
+            ps.setBoolean(9, booking.getIsDeleted() != null ? booking.getIsDeleted() : false);
+            ps.setTimestamp(10, booking.getCreatedAt() != null ? Timestamp.valueOf(booking.getCreatedAt()) : Timestamp.valueOf(LocalDateTime.now()));
+            ps.setTimestamp(11, booking.getUpdatedAt() != null ? Timestamp.valueOf(booking.getUpdatedAt()) : Timestamp.valueOf(LocalDateTime.now()));
+            return ps;
+        }, keyHolder);
+        
+        booking.setId(keyHolder.getKey().longValue());
+        return booking;
+    }
+
+    private Booking update(Booking booking) {
+        String sql = "UPDATE bookings SET service_id = ?, customer_id = ?, provider_id = ?, booking_date = ?, " +
+                     "service_date = ?, status = ?, total_price = ?, notes = ?, is_deleted = ?, updated_at = ? " +
+                     "WHERE id = ?";
+        
+        jdbcTemplate.update(sql,
+            booking.getServiceId(),
+            booking.getCustomerId(),
+            booking.getProviderId(),
+            booking.getBookingDate() != null ? Timestamp.valueOf(booking.getBookingDate()) : null,
+            booking.getServiceDate() != null ? Timestamp.valueOf(booking.getServiceDate()) : null,
+            booking.getStatus(),
+            booking.getTotalPrice(),
+            booking.getNotes(),
+            booking.getIsDeleted() != null ? booking.getIsDeleted() : false,
+            Timestamp.valueOf(LocalDateTime.now()),
+            booking.getId()
+        );
+        
+        return booking;
+    }
+
+    public void deleteById(Long id) {
+        String sql = "UPDATE bookings SET is_deleted = true WHERE id = ?";
+        jdbcTemplate.update(sql, id);
+    }
+}
